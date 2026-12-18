@@ -157,7 +157,7 @@ function viewResult() {
   const aiErr = personas.find((p) => p.aiError)?.aiError;
   const when = state.ranAt.toLocaleString('th-TH', { dateStyle: 'medium', timeStyle: 'short' });
   return `${steps(3)}${head(`ผลวิเคราะห์: ${result.k} persona จาก ${result.keep.length} คน`, `${result.auto ? `ระบบเลือก ${result.k} กลุ่มจาก silhouette score สูงสุด (${f2(result.sil)})` : `จำนวนกลุ่มตามที่กำหนด · silhouette ${f2(result.sil)}`} · รันเมื่อ ${when}`)}
-  <div class="actions"><button class="btn tertiary" id="back2">← กลับไปแก้น้ำหนัก</button><span class="spacer"></span><button class="btn secondary" id="xlsx">ดาวน์โหลด Excel</button><button class="btn primary" id="docx">ดาวน์โหลด Word (persona)</button></div>
+  <div class="actions"><button class="btn tertiary" id="back2">← กลับไปแก้น้ำหนัก</button><button class="btn tertiary" id="restart">↺ เริ่มใหม่ (อัปโหลดไฟล์ใหม่)</button><span class="spacer"></span><button class="btn secondary" id="xlsx">ดาวน์โหลด Excel</button><button class="btn primary" id="docx">ดาวน์โหลด Word (persona)</button></div>
   <div class="clusters">${summaries.map((s, c) => {
     const bars = personas[c].bars.map((b) => `<span title="${esc(b.label)}">${esc(b.code)} ${(Math.round(b.mean * 10) / 10)}</span>`).join(' · ');
     return `<div class="card ccard ${c === state.active ? 'sel' : ''}" data-p="${c}" tabindex="0" role="button">
@@ -210,6 +210,11 @@ function bind() {
     app.querySelectorAll('[data-p]').forEach((el) => { el.onclick = () => show(Number(el.dataset.p)); el.onkeydown = (e) => { if (e.key === 'Enter') show(Number(el.dataset.p)); }; });
     app.querySelectorAll('[data-tab]').forEach((el) => { el.onclick = () => { state.active = Number(el.dataset.tab); render(); document.getElementById('card').scrollIntoView(); }; });
     $('#back2').onclick = () => { state.view = 'weights'; render(); };
+    $('#restart').onclick = () => {
+      if (!confirm('เริ่มใหม่? ผลวิเคราะห์ในหน้านี้จะหายไป ถ้ายังไม่ได้ดาวน์โหลด ให้ดาวน์โหลดก่อน')) return;
+      Object.assign(state, { view: 'upload', file: null, parsed: null, questions: [], typeWeights: { ...DEFAULT_TYPE_WEIGHTS }, k: '', error: '', loading: '', result: null, summaries: null, personas: null, eff: {}, active: 0 });
+      render(); window.scrollTo(0, 0);
+    };
     $('#xlsx').onclick = () => exportExcel(state);
     $('#docx').onclick = () => exportWord(state);
     $('#docx1').onclick = () => exportWord(state, state.active);
