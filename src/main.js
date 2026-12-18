@@ -166,6 +166,7 @@ function viewResult() {
       <span class="muted">${esc(personas[c].tagline)}</span>${bars ? `<span class="small"><span class="muted">คะแนนเฉลี่ย: </span><b>${bars}</b></span>` : ''}
       <span class="btn tertiary" style="align-self:flex-start;padding-left:0">ดูการ์ด persona</span></div>`;
   }).join('')}</div>
+  ${ai && aiErr ? alertBox('warning', `AI เขียนไม่สำเร็จ ${personas.filter((p) => p.source !== 'ai').length} กลุ่ม`, `กลุ่มที่ชื่อ "กลุ่มที่ …" ใช้ข้อความสรุปจากข้อมูลแทน (${aiErr}) กด Run ใหม่ได้จากหน้าแก้น้ำหนัก`) : ''}
   ${ai ? alertBox('info', 'ข้อความ persona สร้างโดย AI', 'AI เขียนชื่อ tagline และสรุปจากค่าเฉลี่ยของกลุ่ม ส่วน quote ดึงจากคำตอบจริงโดยไม่แก้คำ ควรตรวจทานก่อนนำไปใช้')
     : alertBox('warning', 'ยังไม่ได้ใช้ AI เขียนข้อความ', aiErr === 'NO_KEY' ? 'ยังไม่ได้ตั้งค่า ANTHROPIC_API_KEY ใน Netlify ระบบจึงสรุปข้อความจากข้อมูลตรงๆ แทน' : `เรียก AI ไม่สำเร็จ (${aiErr || 'ไม่ทราบสาเหตุ'}) ระบบจึงสรุปข้อความจากข้อมูลตรงๆ แทน`)}
   <div id="card" class="section" style="gap:24px"><h2>การ์ด persona</h2>

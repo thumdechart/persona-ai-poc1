@@ -42,10 +42,13 @@ export async function generatePersonas(summaries, total) {
   const results = await Promise.all(summaries.map(async (s) => {
     const fallback = templatePersona(s);
     try {
-      const res = await fetch('/api/personas', {
+      const call = () => fetch('/api/personas', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(payloadFor(s, summaries, total)),
       });
+      let res = await call();
+      // ลองใหม่ 1 ครั้งถ้า AI ตอบไม่สำเร็จ (ยกเว้นยังไม่ได้ใส่ key)
+      if (!res.ok && res.status !== 501) res = await call();
       if (!res.ok) { const e = await res.json().catch(() => ({})); return { ...fallback, aiError: e.error || `HTTP ${res.status}` }; }
       const p = await res.json();
       // quote ต้องตรงกับคำตอบจริงทุกตัวอักษร ถ้าไม่ตรง ใช้ quote จาก template
@@ -64,4 +67,4 @@ export async function generatePersonas(summaries, total) {
   return results;
 }
 
-function arr(x, fb) { return Array.isArray(x) && x.length ? x.map(String).slice(0, 6) : fb; }
+function arr(x, fb) { return Array.isArray(x) && x.length ? x.map(String).slice(0, 4) : fb; }
