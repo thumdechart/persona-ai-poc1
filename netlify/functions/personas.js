@@ -10,7 +10,7 @@ const SYSTEM = `คุณเป็น UX researcher ที่สรุปผล�
 - name: ชื่อ archetype ภาษาอังกฤษ 2–3 คำ ที่บอกลักษณะเด่นของกลุ่มนี้ และต่างจากกลุ่มอื่น
 - tagline: 1 ประโยคสั้น บอกพฤติกรรมเด่น
 - about: 3–5 ข้อ จากข้อมูล profile
-- coreNeeds, motivation, painPoints: ข้อละ 2–4 bullet แต่ละ bullet ไม่เกิน 1 บรรทัด
+- about, coreNeeds, motivation, painPoints: หัวข้อละไม่เกิน 3 bullet แต่ละ bullet สั้น ไม่เกิน 15 คำ
 - quote: คัดลอก 1 ประโยคจาก texts.answers มาแบบตรงตัวทุกตัวอักษร ห้ามแก้คำ ถ้าไม่มีให้เป็น ""
 - ตอบเป็น JSON อย่างเดียว ไม่มีข้อความอื่น: {"name":"","tagline":"","about":[],"coreNeeds":[],"motivation":[],"painPoints":[],"quote":""}`;
 
@@ -27,16 +27,17 @@ export async function handler(event) {
       method: 'POST',
       headers: { 'x-api-key': key, 'anthropic-version': '2023-06-01', 'content-type': 'application/json' },
       body: JSON.stringify({
-        model: MODEL, max_tokens: 1500, system: SYSTEM,
+        model: MODEL, max_tokens: 3000, system: SYSTEM,
         messages: [{ role: 'user', content: `ข้อมูลสรุปของกลุ่มที่ ${body.group} จาก ${body.groups} กลุ่ม (ผู้ตอบทั้งหมด ${body.total} คน):\n${JSON.stringify(body)}` }],
       }),
     });
     const data = await res.json();
     if (!res.ok) return json(502, { error: data?.error?.message || `ANTHROPIC_${res.status}` });
     const text = (data.content || []).map((c) => c.text || '').join('');
-    const m = text.match(/\{[\s\S]*\}/);
-    if (!m) return json(502, { error: 'NO_JSON' });
-    return json(200, JSON.parse(m[0]));
+    const start = text.indexOf('{'), end = text.lastIndexOf('}');
+    if (start < 0 || end < start) return json(502, { error: data.stop_reason === 'max_tokens' ? 'AI_TOO_LONG' : 'NO_JSON' });
+    try { return json(200, JSON.parse(text.slice(start, end + 1))); }
+    catch { return json(502, { error: 'BAD_AI_JSON' }); }
   } catch (e) {
     return json(500, { error: String(e.message || e) });
   }
