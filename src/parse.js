@@ -65,7 +65,9 @@ export function parseTable(table) {
   const rows = table.filter((r) => r && r.some((c) => !isBlank(c)));
   if (rows.length < 2) throw new Error('ไฟล์ต้องมีแถวหัวคอลัมน์และคำตอบอย่างน้อย 1 แถว');
   const headers = rows[0].map((h, i) => str(h) || `คอลัมน์ ${i + 1}`);
-  const data = rows.slice(1).map((r) => headers.map((_, i) => (r[i] === undefined ? '' : r[i])));
+  // MS Forms ใส่ ; ปิดท้ายคำตอบ (เช่น "Web;") ตัดออกเพื่อให้ตรงกับตัวเลือก
+  const tidy = (v) => (typeof v === 'string' && /;\s*$/.test(v) && v.split(';').filter((x) => x.trim()).length === 1 ? v.replace(/;\s*$/, '') : v);
+  const data = rows.slice(1).map((r) => headers.map((_, i) => (r[i] === undefined ? '' : tidy(r[i]))));
   const n = data.length;
   const used = new Set();
   const questions = [];
@@ -131,8 +133,10 @@ export function parseTable(table) {
         questions.push({ ...base, type: 'ranking', detected: 'ranking', items: opts, source: 'ordered', sep, note: `ranking ${opts.length} รายการ` });
         return;
       }
-      const recurring = opts.filter((o) => tokens.filter((t) => t === o).length >= 2).length;
-      if (multiRows > 0 && opts.length <= 40 && recurring / opts.length >= 0.5) {
+      // ดูจากจำนวนครั้งที่ถูกเลือก ไม่ใช่จำนวนตัวเลือก เพราะคำตอบ "อื่นๆ" ที่ไม่ซ้ำกันทำให้ตัวเลือกดูเยอะ
+      const cnt = new Map(); tokens.forEach((t) => cnt.set(t, (cnt.get(t) || 0) + 1));
+      const recurringShare = tokens.filter((t) => cnt.get(t) >= 2).length / tokens.length;
+      if (multiRows > 0 && recurringShare >= 0.7) {
         const type = PROFILE_RE.test(h) ? 'profile' : 'multiple';
         questions.push({ ...base, type, detected: type, options: opts, sep, note: `${opts.length} ตัวเลือก (เลือกได้หลายข้อ)` });
         return;
@@ -154,6 +158,7 @@ export function parseTable(table) {
     if (!q.code) q.code = `Q${k + 1}`;
     q.use = CLUSTER_TYPES.includes(q.type);
     q.weight = 1;
+    detectOthers(q, data);
   });
   return { headers, data, questions, excluded, n };
 }
@@ -174,7 +179,52 @@ export function prepareQuestion(q, data) {
   }
   if ((q.type === 'single' || q.type === 'profile') && !q.options) q.options = [...new Set(values)];
   if (q.type === 'ranking' && !q.items) q.warn = 'คอลัมน์นี้ไม่ใช่รูปแบบ ranking';
+  detectOthers(q, data);
   return q;
+}
+
+// ---------- คำตอบ "อื่นๆ โปรดระบุ" ----------
+// Google Form / MS Form ไม่บันทึกคำว่า "อื่นๆ" แต่ใส่ข้อความที่ผู้ตอบพิมพ์แทน
+// ตัวเลือกหลัก = คำตอบที่มีคนเลือกตั้งแต่ 2 คนขึ้นไป · คำตอบอื่นๆ = มีคนตอบแบบนั้นคนเดียว
+export const OTHER = 'อื่นๆ';
+const OTHER_TYPES = ['single', 'multiple', 'profile'];
+
+function tokensOf(q, raw, main) {
+  const s = str(raw);
+  if (!s) return [];
+  if (q.type !== 'multiple') return [s];
+  const sep = q.sep || detectSeparator([s]) || ';';
+  if (!main || !main.length) return s.split(sep).map((x) => x.trim()).filter(Boolean);
+  const found = []; let rest = s;
+  for (const opt of [...main].sort((a, b) => b.length - a.length)) {
+    if (rest.includes(opt)) { found.push(opt); rest = rest.split(opt).join(' '); }
+  }
+  const left = rest.split(sep).map((x) => x.trim()).filter(Boolean).join(', ').trim();
+  return left ? [...found, left] : found;
+}
+
+export function detectOthers(q, data) {
+  q.otherCandidates = []; q.mainOptions = null;
+  if (!OTHER_TYPES.includes(q.type) || (q.type === 'profile' && q.sep)) { q.otherMap = {}; return q; }
+  const count = (toks) => { const m = new Map(); toks.forEach((t) => m.set(t, (m.get(t) || 0) + 1)); return m; };
+  const first = count(data.flatMap((r) => tokensOf(q, r[q.col], null)));
+  const main = [...first.entries()].filter(([, c]) => c >= 2).map(([t]) => t);
+  if (main.length < 2) { q.otherMap = {}; return q; }
+  const again = count(data.flatMap((r) => tokensOf(q, r[q.col], main)));
+  q.mainOptions = main;
+  q.otherCandidates = [...again.entries()].filter(([t]) => !main.includes(t)).map(([text, c]) => ({ text, count: c }));
+  const prev = q.otherMap || {};
+  q.otherMap = {}; q.otherSource = q.otherSource || {};
+  q.otherCandidates.forEach(({ text }) => { q.otherMap[text] = prev[text] || '__other__'; });
+  return q;
+}
+
+function mapToken(q, t) {
+  const m = q.otherMap && q.otherMap[t];
+  if (!m) return t;
+  if (m === '__keep__') return t;
+  if (m === '__other__') return OTHER;
+  return m;
 }
 
 // อ่านค่าของผู้ตอบ 1 คนสำหรับคำถาม 1 ข้อ ตามประเภทที่ตั้งไว้ตอนนี้
@@ -189,9 +239,10 @@ export function readValue(q, row) {
     }
     case 'single':
     case 'profile':
-      return isBlank(raw) ? null : str(raw);
+      return isBlank(raw) ? null : mapToken(q, str(raw));
     case 'multiple': {
       if (isBlank(raw)) return null;
+      if (q.mainOptions) return new Set(tokensOf(q, raw, q.mainOptions).map((t) => mapToken(q, t)));
       return new Set(splitMulti(raw, q.sep || detectSeparator([str(raw)]) || ';', q.options));
     }
     case 'ranking': {

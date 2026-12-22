@@ -1,6 +1,6 @@
 import './style.css';
 import * as XLSX from 'xlsx';
-import { parseTable, prepareQuestion, TYPES, CLUSTER_TYPES } from './parse.js';
+import { parseTable, prepareQuestion, TYPES, CLUSTER_TYPES, OTHER } from './parse.js';
 import { DEFAULT_TYPE_WEIGHTS, effectiveWeights, runClustering, summarize } from './analyze.js';
 import { generatePersonas } from './persona.js';
 import { exportExcel, exportWord } from './export.js';
@@ -76,8 +76,53 @@ async function onUpload() {
     state.parsed = parseTable(table);
     state.questions = state.parsed.questions;
     state.view = 'weights';
+    state.otherStatus = '';
+    if (otherQs().length) { state.otherStatus = 'loading'; render(); await suggestOthers(); }
   } catch (e) { state.error = e.message || String(e); }
   render();
+}
+
+// ---------- คำตอบ "อื่นๆ" ----------
+const otherQs = () => state.questions.filter((q) => q.otherCandidates?.length && q.mainOptions);
+
+async function suggestOthers() {
+  const qs = otherQs();
+  try {
+    const res = await fetch('/api/map-others', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ questions: qs.map((q) => ({ id: q.id, question: q.label, options: q.mainOptions, others: q.otherCandidates.map((c) => c.text) })) }),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) { state.otherStatus = data.error === 'NO_KEY' ? 'nokey' : 'error'; return; }
+    const maps = data.mappings || {};
+    qs.forEach((q) => {
+      const m = maps[q.id] || {};
+      q.otherCandidates.forEach(({ text }) => {
+        const v = m[text];
+        if (v && q.mainOptions.includes(v)) { q.otherMap[text] = v; q.otherSource[text] = 'ai'; }
+        else if (v) q.otherSource[text] = 'ai';
+      });
+    });
+    state.otherStatus = 'done';
+  } catch { state.otherStatus = 'error'; }
+}
+
+function viewOthers() {
+  const qs = otherQs();
+  if (!qs.length) return '';
+  const total = qs.reduce((a, q) => a + q.otherCandidates.length, 0);
+  const note = { loading: '<span class="loading"><span class="spinner"></span>AI กำลังเสนอการจับคู่…</span>', nokey: 'ยังไม่ได้ตั้ง API key เลือกการจับคู่เองได้ในตาราง', error: 'AI เสนอการจับคู่ไม่สำเร็จ เลือกการจับคู่เองได้ในตาราง', done: 'AI เสนอการจับคู่ให้แล้ว ตรวจและแก้ได้ก่อนกด Run' }[state.otherStatus] || '';
+  const rows = qs.flatMap((q) => q.otherCandidates.map((c, k) => {
+    const cur = q.otherMap[c.text];
+    const opts = [...q.mainOptions.map((o) => [o, o]), ['__other__', `${OTHER} (รวมเป็นกลุ่มเดียว)`], ['__keep__', 'เก็บเป็นตัวเลือกแยก']]
+      .map(([v, l]) => `<option value="${esc(v)}" ${cur === v ? 'selected' : ''}>${esc(l)}</option>`).join('');
+    const tag = q.otherSource[c.text] === 'ai' ? '<span class="tag info">AI เสนอ</span>' : '';
+    return `<tr><td class="code">${esc(q.code)}</td><td class="q">“${esc(c.text)}”</td><td class="num">${c.count}</td>
+      <td><select data-other="${q.id}" data-k="${k}" aria-label="จับคู่คำตอบ ${esc(c.text)}" style="width:280px">${opts}</select> ${tag}</td></tr>`;
+  })).join('');
+  return `<div class="section"><h2>คำตอบอื่นๆ (${total})</h2>
+    <span class="muted small">ข้อความที่ผู้ตอบพิมพ์เองในช่อง "อื่นๆ" เลือกว่าจะนับรวมกับตัวเลือกไหน ข้อความเดิมยังเก็บไว้ในไฟล์ Excel · ${note}</span>
+    <table class="qt"><thead><tr><th>ข้อ</th><th>คำตอบที่พิมพ์มา</th><th style="text-align:right">จำนวน</th><th>นับรวมกับ</th></tr></thead><tbody>${rows}</tbody></table></div>`;
 }
 
 // ---------- หน้า 2 Weight ----------
@@ -112,6 +157,7 @@ function viewWeights() {
     <div class="card"><span class="muted small">ไม่ใช้จัดกลุ่ม</span><span class="val">profile · text</span><span class="muted small">${off} ข้อ</span></div></div>
   <table class="qt"><thead><tr><th>ใช้</th><th>ข้อ</th><th>คำถาม</th><th>ประเภท</th><th>น้ำหนักที่ตั้ง</th><th style="text-align:right">สัดส่วนจริง</th></tr></thead><tbody>${rows}</tbody></table>
   <p class="muted small" style="margin:-16px 0 0">ติ๊กออกเพื่อไม่ใช้ข้อนั้นจัดกลุ่ม ระบบจะเกลี่ยสัดส่วนจริงของข้อที่เหลือให้อัตโนมัติ · Profile ใช้ในหัวข้อ About · Text ใช้ดึง quote</p>
+  ${viewOthers()}
   ${state.error ? alertBox('error', 'วิเคราะห์ไม่สำเร็จ', state.error) : ''}
   <div class="sticky"><div class="card"><span class="grow" style="font-weight:600">ใช้จัดกลุ่ม ${count} ข้อ · สัดส่วนรวม ${count ? '1.00' : '0.00'} · จำนวนกลุ่ม: ${state.k ? state.k : 'ให้ระบบเลือก'}</span>
     ${state.loading ? `<span class="loading"><span class="spinner"></span>${esc(state.loading)}</span>` : `<button class="btn secondary" id="back1">Back</button><button class="btn primary" id="run" ${count ? '' : 'disabled'}>Run</button>`}
@@ -202,6 +248,7 @@ function bind() {
     app.querySelectorAll('[data-use]').forEach((el) => { el.onchange = () => { q(el.dataset.use).use = el.checked; render(); }; });
     app.querySelectorAll('[data-type]').forEach((el) => { el.onchange = () => { const x = q(el.dataset.type); x.type = el.value; x.use = CLUSTER_TYPES.includes(x.type); prepareQuestion(x, state.parsed.data); render(); }; });
     app.querySelectorAll('[data-w]').forEach((el) => { el.onchange = () => { q(el.dataset.w).weight = Math.max(0, Number(el.value || 0)); render(); }; });
+    app.querySelectorAll('[data-other]').forEach((el) => { el.onchange = () => { const x = q(el.dataset.other); const c = x.otherCandidates[Number(el.dataset.k)]; x.otherMap[c.text] = el.value; x.otherSource[c.text] = 'user'; render(); }; });
     $('#back1')?.addEventListener('click', () => { state.view = 'upload'; render(); });
     $('#run')?.addEventListener('click', onRun);
   }

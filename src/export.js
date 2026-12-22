@@ -42,6 +42,12 @@ export function exportExcel(state) {
   w.push([]); w.push(['น้ำหนักตามประเภท', JSON.stringify(typeWeights)]);
   w.push(['จำนวนกลุ่ม', result.k, result.auto ? 'ระบบเลือกเอง' : 'ผู้ใช้กำหนด', 'silhouette', Math.round(result.sil * 100) / 100]);
   XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(w), 'น้ำหนักที่ใช้');
+  const om = [['ข้อ', 'คำถาม', 'คำตอบที่พิมพ์มา', 'จำนวน', 'นับรวมกับ', 'ที่มา']];
+  questions.filter((q) => q.otherCandidates?.length).forEach((q) => q.otherCandidates.forEach((c) => {
+    const m = q.otherMap[c.text];
+    om.push([q.code, q.label, c.text, c.count, m === '__other__' ? 'อื่นๆ' : m === '__keep__' ? '(ตัวเลือกแยก)' : m, q.otherSource?.[c.text] === 'ai' ? 'AI เสนอ' : q.otherSource?.[c.text] === 'user' ? 'ผู้ใช้เลือก' : 'ค่าเริ่มต้น']);
+  }));
+  if (om.length > 1) XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(om), 'คำตอบอื่นๆ');
   const p = [['persona', 'ขนาดกลุ่ม', 'tagline', 'About', 'Core Needs', 'Motivation', 'Pain Points', 'Quote']];
   personas.forEach((x, c) => p.push([pname(c), `${summaries[c].size} คน (${summaries[c].pct}%)`, x.tagline, x.about.join('\n'), x.coreNeeds.join('\n'), x.motivation.join('\n'), x.painPoints.join('\n'), x.quote]));
   XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(p), 'persona');
