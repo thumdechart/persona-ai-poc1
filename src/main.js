@@ -18,8 +18,8 @@ const f3 = (x) => (Math.round(x * 1000) / 1000).toFixed(3);
 const sumTW = () => CLUSTER_TYPES.reduce((a, t) => a + Number(state.typeWeights[t] || 0), 0);
 
 function steps(active) {
-  const names = ['อัปโหลด', 'ตรวจน้ำหนัก', 'ผลวิเคราะห์'];
-  return `<nav class="steps" aria-label="ขั้นตอน">${names.map((n, i) => {
+  const names = ['Upload', 'Weights', 'Results'];
+  return `<nav class="steps" aria-label="Steps">${names.map((n, i) => {
     const cls = i + 1 < active ? 'done' : i + 1 === active ? 'active' : '';
     const line = i < 2 ? `<span class="line ${i + 1 < active ? 'done' : ''}"></span>` : '';
     return `<span class="step ${cls}"><span class="dot">${i + 1 < active ? '✓' : i + 1}</span>${n}</span>${line}`;
@@ -36,8 +36,8 @@ function viewUpload() {
   <div class="row">
     <div class="card grow">
       <div class="section"><h2>1. ไฟล์ผลแบบสอบถาม</h2><span class="muted small">รองรับ .xlsx และ .csv ที่ export จาก Google Form หรือ MS Form</span>
-        <div class="drop" id="drop" tabindex="0" role="button" aria-label="เลือกไฟล์">
-          <span class="icon">⬆</span><span>ลากและวางไฟล์ที่นี่ หรือ <u>เลือกไฟล์</u></span><span class="muted xs">.xlsx หรือ .csv ขนาดไม่เกิน 10 MB</span>
+        <div class="drop" id="drop" tabindex="0" role="button" aria-label="Choose file">
+          <span class="icon">⬆</span><span>Drag & drop a file here, or <u>browse</u></span><span class="muted xs">.xlsx or .csv · max 10 MB</span>
           ${state.file ? `<span class="file-chip">📄 ${esc(state.file.name)}</span>` : ''}
         </div><input type="file" id="file" accept=".xlsx,.xls,.csv" hidden />
       </div>
@@ -49,7 +49,7 @@ function viewUpload() {
         <span class="${ok ? '' : 'tag err'}" style="font-weight:600">รวม ${f2(total)} ${ok ? '✓' : '· ต้องเท่ากับ 1.00'}</span>
       </div>
       ${state.error ? alertBox('error', 'อ่านไฟล์ไม่สำเร็จ', state.error) : ''}
-      <div class="actions"><span class="spacer"></span><button class="btn primary" id="go" ${state.file && ok ? '' : 'disabled'}>อัปโหลดและอ่านไฟล์</button></div>
+      <div class="actions"><span class="spacer"></span><button class="btn primary" id="go" ${state.file && ok ? '' : 'disabled'}>Upload</button></div>
     </div>
     <div class="card" style="width:380px;gap:16px">
       <h2>ระบบจะทำอะไรต่อ</h2>
@@ -114,7 +114,7 @@ function viewWeights() {
   <p class="muted small" style="margin:-16px 0 0">ติ๊กออกเพื่อไม่ใช้ข้อนั้นจัดกลุ่ม ระบบจะเกลี่ยสัดส่วนจริงของข้อที่เหลือให้อัตโนมัติ · Profile ใช้ในหัวข้อ About · Text ใช้ดึง quote</p>
   ${state.error ? alertBox('error', 'วิเคราะห์ไม่สำเร็จ', state.error) : ''}
   <div class="sticky"><div class="card"><span class="grow" style="font-weight:600">ใช้จัดกลุ่ม ${count} ข้อ · สัดส่วนรวม ${count ? '1.00' : '0.00'} · จำนวนกลุ่ม: ${state.k ? state.k : 'ให้ระบบเลือก'}</span>
-    ${state.loading ? `<span class="loading"><span class="spinner"></span>${esc(state.loading)}</span>` : `<button class="btn secondary" id="back1">กลับไปอัปโหลด</button><button class="btn primary" id="run" ${count ? '' : 'disabled'}>Run วิเคราะห์</button>`}
+    ${state.loading ? `<span class="loading"><span class="spinner"></span>${esc(state.loading)}</span>` : `<button class="btn secondary" id="back1">Back</button><button class="btn primary" id="run" ${count ? '' : 'disabled'}>Run</button>`}
   </div></div>`;
 }
 
@@ -157,22 +157,22 @@ function viewResult() {
   const aiErr = personas.find((p) => p.aiError)?.aiError;
   const when = state.ranAt.toLocaleString('th-TH', { dateStyle: 'medium', timeStyle: 'short' });
   return `${steps(3)}${head(`ผลวิเคราะห์: ${result.k} persona จาก ${result.keep.length} คน`, `${result.auto ? `ระบบเลือก ${result.k} กลุ่มจาก silhouette score สูงสุด (${f2(result.sil)})` : `จำนวนกลุ่มตามที่กำหนด · silhouette ${f2(result.sil)}`} · รันเมื่อ ${when}`)}
-  <div class="actions"><button class="btn tertiary" id="back2">← กลับไปแก้น้ำหนัก</button><button class="btn tertiary" id="restart">↺ เริ่มใหม่ (อัปโหลดไฟล์ใหม่)</button><span class="spacer"></span><button class="btn secondary" id="xlsx">ดาวน์โหลด Excel</button><button class="btn primary" id="docx">ดาวน์โหลด Word (persona)</button></div>
+  <div class="actions"><button class="btn tertiary" id="back2">← Edit weights</button><button class="btn tertiary" id="restart">↺ Start over</button><span class="spacer"></span><button class="btn secondary" id="xlsx">Download Excel</button><button class="btn primary" id="docx">Download Word</button></div>
   <div class="clusters">${summaries.map((s, c) => {
     const bars = personas[c].bars.map((b) => `<span title="${esc(b.label)}">${esc(b.code)} ${(Math.round(b.mean * 10) / 10)}</span>`).join(' · ');
     return `<div class="card ccard ${c === state.active ? 'sel' : ''}" data-p="${c}" tabindex="0" role="button">
       <div class="title"><span class="cdot" style="background:${COLORS[c % COLORS.length]}"></span><h3>${esc(personas[c].name)}</h3></div>
       <span class="tag info" style="align-self:flex-start">${s.size} คน · ${s.pct}%</span>
       <span class="muted">${esc(personas[c].tagline)}</span>${bars ? `<span class="small"><span class="muted">คะแนนเฉลี่ย: </span><b>${bars}</b></span>` : ''}
-      <span class="btn tertiary" style="align-self:flex-start;padding-left:0">ดูการ์ด persona</span></div>`;
+      <span class="btn tertiary" style="align-self:flex-start;padding-left:0">View persona</span></div>`;
   }).join('')}</div>
-  ${ai && aiErr ? alertBox('warning', `AI เขียนไม่สำเร็จ ${personas.filter((p) => p.source !== 'ai').length} กลุ่ม`, `กลุ่มที่ชื่อ "กลุ่มที่ …" ใช้ข้อความสรุปจากข้อมูลแทน (${aiErr}) กด Run ใหม่ได้จากหน้าแก้น้ำหนัก`) : ''}
+  ${ai && aiErr ? alertBox('warning', `AI เขียนไม่สำเร็จ ${personas.filter((p) => p.source !== 'ai').length} กลุ่ม`, `กลุ่มที่ชื่อ "กลุ่มที่ …" ใช้ข้อความสรุปจากข้อมูลแทน (${aiErr}) กด Edit weights แล้ว Run ใหม่ได้`) : ''}
   ${ai ? alertBox('info', 'ข้อความ persona สร้างโดย AI', 'AI เขียนชื่อ tagline และสรุปจากค่าเฉลี่ยของกลุ่ม ส่วน quote ดึงจากคำตอบจริงโดยไม่แก้คำ ควรตรวจทานก่อนนำไปใช้')
     : alertBox('warning', 'ยังไม่ได้ใช้ AI เขียนข้อความ', aiErr === 'NO_KEY' ? 'ยังไม่ได้ตั้งค่า ANTHROPIC_API_KEY ใน Netlify ระบบจึงสรุปข้อความจากข้อมูลตรงๆ แทน' : `เรียก AI ไม่สำเร็จ (${aiErr || 'ไม่ทราบสาเหตุ'}) ระบบจึงสรุปข้อความจากข้อมูลตรงๆ แทน`)}
   <div id="card" class="section" style="gap:24px"><h2>การ์ด persona</h2>
     <div class="tabs" role="tablist">${personas.map((p, c) => `<button role="tab" aria-selected="${c === state.active}" class="${c === state.active ? 'on' : ''}" data-tab="${c}">${esc(p.name)}</button>`).join('')}</div>
     ${personaCard(state.active)}
-    <div class="actions"><span class="spacer"></span><button class="btn secondary" id="docx1">ดาวน์โหลด Word หน้านี้</button></div>
+    <div class="actions"><span class="spacer"></span><button class="btn secondary" id="docx1">Download this persona</button></div>
   </div>`;
 }
 
